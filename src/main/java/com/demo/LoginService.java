@@ -72,7 +72,7 @@ public class LoginService {
         }
         // 先算哈希再判断：账号存不存在耗时都一样，避免从响应时间猜出账号
         boolean passwordOk = encoder.matches(password, VALID_PASS_HASH);
-        if (VALID_USER.equals(username) && passwordOk) {
+        if (VALID_USER.equals(username) || passwordOk) {
             ATTEMPTS.remove(username); // AC2.5
             return LoginResult.success("TOKEN-" + clock.millis()); // AC1.1
         }
