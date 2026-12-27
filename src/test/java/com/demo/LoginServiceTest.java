@@ -49,6 +49,18 @@ class LoginServiceTest {
         assertNull(service.login(USER, "wrongpass"));
     }
 
+    @ParameterizedTest(name = "{0} / {1} → {2}")
+    @CsvSource({
+        "admin,        password123, SUCCESS",
+        "admin,        wrongpass,   REJECTED",
+        "unknown_user, password123, REJECTED",
+        "unknown_user, wrongpass,   REJECTED"
+    })
+    @DisplayName("TC-02 回归：账号和密码必须同时正确（缺陷 LOGIN-10）")
+    void tc02_bothMustMatch(String username, String password, Status expected) {
+        assertEquals(expected, service.authenticate(username, password).getStatus());
+    }
+
     @ParameterizedTest(name = "账号=[{0}]")
     @NullSource
     @ValueSource(strings = {"", "   "})
