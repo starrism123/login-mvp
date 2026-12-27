@@ -2,11 +2,11 @@
 
 ## 1 范围
 
-实现基线 v1.0 的 FR-01、FR-02 和非功能需求。本期是类库加单元测试，没有网络服务和页面；§2 的 HTTP 契约是以后部署成服务时的约定，返回字段和 `LoginResult` 一一对应。
+实现基线 v1.1 的 FR-01、FR-02、FR-04 和非功能需求。本期是类库加单元测试，没有网络服务和页面；§2 的 HTTP 契约是以后部署成服务时的约定，返回字段和 `LoginResult` 一一对应。
 
 ## 2 接口契约
 
-`POST /login`，对应方法 `LoginService.authenticate(username, password)`
+`POST /login`，对应方法 `LoginService.authenticate(username, password, captchaId, captchaAnswer)`；不带验证码的两个参数版本保留。
 
 请求字段：
 
@@ -14,6 +14,8 @@
 |---|---|---|---|
 | username | string | 是 | 1～32 个字符，不能全是空格 |
 | password | string | 是 | 1～64 个字符，不能全是空格 |
+| captchaId | string | 连续输错满 3 次后必填 | `GET /captcha` 返回的编号 |
+| captchaAnswer | string | 连续输错满 3 次后必填 | 图片上的 4 位字符，不区分大小写 |
 
 响应字段：
 
@@ -28,8 +30,11 @@
 | SUCCESS | 200 | 登录成功 | AC1.1 |
 | REJECTED | 401 | 账号或密码错误，还可尝试 n 次 | AC1.2、AC1.4、AC2.1 |
 | INVALID_INPUT | 400 | 请输入账号 / 请输入密码 / 账号或密码过长 | AC1.3、AC1.5 |
+| CAPTCHA_REQUIRED | 403 | 请输入正确的验证码 | AC4.2 |
 | LOCKED | 423 | 账号已锁定，请 n 分钟后再试（n 向上取整，剩 14 分 59 秒显示 15） | AC2.2、AC2.3 |
 | ERROR | 500 | 系统繁忙，请稍后再试 | NFR-04 |
+
+`GET /captcha`，对应方法 `LoginService.newCaptcha()`：返回 `id` 和 120×40 的 PNG 图片。验证码一次有效，5 分钟过期。
 
 `LoginService.login(username, password)` 是指导书要求的简化入口：成功返回 Token，其余一律返回 null。
 
@@ -40,6 +45,7 @@ sequenceDiagram
     actor U as 用户
     participant S as LoginService
     participant A as ATTEMPTS（失败计数）
+    participant C as CaptchaService
     participant E as PasswordEncoder
     U->>S: authenticate(账号, 密码)
     S->>S: 校验非空和长度
@@ -49,7 +55,10 @@ sequenceDiagram
         S->>A: 查询锁定状态
         alt 仍在锁定期
             S-->>U: LOCKED，剩余时间
-        else 未锁定
+        else 已连续输错满 3 次，且验证码缺失或错误
+            S->>C: verify(编号, 答案)，随即作废
+            S-->>U: CAPTCHA_REQUIRED，不计数
+        else 未锁定，验证码通过或不需要
             S->>E: matches(密码, 预置哈希)
             alt 账号和密码都正确
                 S->>A: 清零
@@ -67,9 +76,12 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
     [*] --> 未登录
-    未登录 --> 未登录: 第 1～4 次输错 / 提示剩余次数
+    未登录 --> 未登录: 第 1、2 次输错 / 提示剩余次数
+    未登录 --> 需要验证码: 第 3 次输错
+    需要验证码 --> 需要验证码: 验证码不对（不计数）或第 4 次输错
+    需要验证码 --> 登录成功: 验证码和账号密码都正确 / 计数清零
     未登录 --> 登录成功: 账号密码正确 / 计数清零
-    未登录 --> 锁定: 第 5 次输错
+    需要验证码 --> 锁定: 第 5 次输错
     锁定 --> 锁定: 锁定期内任何尝试
     锁定 --> 未登录: 满 15 分钟 / 计数清零
     登录成功 --> [*]
