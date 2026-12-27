@@ -49,7 +49,7 @@ class LoginLockTest {
     @DisplayName("TC-04 错 4 次后输入正确密码仍能登录（AC2.1）")
     void tc04_successAfterFourFailures() {
         failTimes(USER, 4);
-        assertEquals(Status.SUCCESS, service.authenticate(USER, PASS).getStatus());
+        assertEquals(Status.SUCCESS, tryLogin(USER, PASS).getStatus());
     }
 
     @ParameterizedTest(name = "账号 {0}")
@@ -57,7 +57,7 @@ class LoginLockTest {
     @DisplayName("TC-06 锁定期内正确密码也被拒绝，不存在的账号规则相同（AC2.3）")
     void tc06_lockedRejectsCorrectPassword(String username) {
         failTimes(username, 5);
-        LoginResult r = service.authenticate(username, PASS);
+        LoginResult r = tryLogin(username, PASS);
         assertEquals(Status.LOCKED, r.getStatus());
         assertNull(r.getToken());
     }
@@ -67,24 +67,30 @@ class LoginLockTest {
     void tc10_unlockBoundary() {
         failTimes(USER, 5);
         clock.advance(Duration.ofMinutes(15).minusSeconds(1));
-        assertEquals("账号已锁定，请 1 分钟后再试", service.authenticate(USER, PASS).getMessage());
+        assertEquals("账号已锁定，请 1 分钟后再试", tryLogin(USER, PASS).getMessage());
         clock.advance(Duration.ofSeconds(1));
-        assertTrue(service.authenticate(USER, "wrongpass").getMessage().contains("还可尝试 4 次"));
-        assertEquals(Status.SUCCESS, service.authenticate(USER, PASS).getStatus());
+        assertTrue(tryLogin(USER, "wrongpass").getMessage().contains("还可尝试 4 次"));
+        assertEquals(Status.SUCCESS, tryLogin(USER, PASS).getStatus());
     }
 
     @Test
     @DisplayName("TC-11 登录成功后失败计数清零（AC2.5）")
     void tc11_successClearsFailures() {
         failTimes(USER, 4);
-        service.authenticate(USER, PASS);
-        assertTrue(service.authenticate(USER, "wrongpass").getMessage().contains("还可尝试 4 次"));
+        tryLogin(USER, PASS);
+        assertTrue(tryLogin(USER, "wrongpass").getMessage().contains("还可尝试 4 次"));
+    }
+
+    /** CR-001 之后，第 4 次起要带验证码；这里每次都带正确的，只测锁定规则。 */
+    private LoginResult tryLogin(String username, String password) {
+        String id = service.newCaptcha().getId();
+        return service.authenticate(username, password, id, service.captchaAnswer(id));
     }
 
     private LoginResult failTimes(String username, int times) {
         LoginResult last = null;
         for (int i = 0; i < times; i++) {
-            last = service.authenticate(username, "wrongpass");
+            last = tryLogin(username, "wrongpass");
         }
         return last;
     }
