@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.demo.LoginResult.Status;
+import java.time.Clock;
 import java.time.Duration;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,6 +23,11 @@ class LoginServiceTest {
     private static final String PASS = "password123";
 
     private final LoginService service = new LoginService();
+
+    @BeforeEach
+    void clearAttempts() {
+        LoginService.resetAttempts();
+    }
 
     @Test
     @DisplayName("TC-01 正确账号密码返回 Token（AC1.1）")
@@ -63,6 +70,16 @@ class LoginServiceTest {
     }
 
     @Test
+    @DisplayName("TC-03 非法输入不计入失败次数（AC1.3、AC1.5）")
+    void tc03_invalidInputNotCounted() {
+        for (int i = 0; i < 3; i++) {
+            service.authenticate(USER, "");
+            service.authenticate(USER, "p".repeat(65));
+        }
+        assertEquals(Status.SUCCESS, service.authenticate(USER, PASS).getStatus());
+    }
+
+    @Test
     @DisplayName("TC-08 账号不存在时，提示和密码错误完全相同（AC1.4）")
     void tc08_unknownUser() {
         LoginResult unknown = service.authenticate("unknown_user", PASS);
@@ -93,7 +110,7 @@ class LoginServiceTest {
             public boolean matches(String password, String stored) {
                 throw new IllegalStateException("模拟故障");
             }
-        });
+        }, Clock.systemUTC());
         LoginResult r = broken.authenticate(USER, PASS);
         assertEquals(Status.ERROR, r.getStatus());
         assertEquals("系统繁忙，请稍后再试", r.getMessage());
