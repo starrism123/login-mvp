@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.demo.LoginResult.Status;
+import java.time.Clock;
 import java.time.Duration;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,6 +23,11 @@ class LoginServiceTest {
     private static final String PASS = "password123";
 
     private final LoginService service = new LoginService();
+
+    @BeforeEach
+    void clearAttempts() {
+        LoginService.resetAttempts();
+    }
 
     @Test
     @DisplayName("TC-01 正确账号密码返回 Token（AC1.1）")
@@ -93,7 +100,7 @@ class LoginServiceTest {
             public boolean matches(String password, String stored) {
                 throw new IllegalStateException("模拟故障");
             }
-        });
+        }, Clock.systemUTC());
         LoginResult r = broken.authenticate(USER, PASS);
         assertEquals(Status.ERROR, r.getStatus());
         assertEquals("系统繁忙，请稍后再试", r.getMessage());
