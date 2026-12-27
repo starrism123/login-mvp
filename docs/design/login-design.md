@@ -1,0 +1,82 @@
+# 登录模块设计
+
+## 1 范围
+
+实现基线 v1.0 的 FR-01、FR-02 和非功能需求。本期是类库加单元测试，没有网络服务和页面；§2 的 HTTP 契约是以后部署成服务时的约定，返回字段和 `LoginResult` 一一对应。
+
+## 2 接口契约
+
+`POST /login`，对应方法 `LoginService.authenticate(username, password)`
+
+请求字段：
+
+| 字段 | 类型 | 必填 | 约束 |
+|---|---|---|---|
+| username | string | 是 | 1～32 个字符，不能全是空格 |
+| password | string | 是 | 1～64 个字符，不能全是空格 |
+
+响应字段：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| status | string | 见下表 |
+| token | string 或 null | 只有 SUCCESS 时非空，以 `TOKEN-` 开头 |
+| message | string | 给用户看的提示 |
+
+| status | HTTP 状态码 | message | 对应 AC |
+|---|---|---|---|
+| SUCCESS | 200 | 登录成功 | AC1.1 |
+| REJECTED | 401 | 账号或密码错误，还可尝试 n 次 | AC1.2、AC1.4、AC2.1 |
+| INVALID_INPUT | 400 | 请输入账号 / 请输入密码 / 账号或密码过长 | AC1.3、AC1.5 |
+| LOCKED | 423 | 账号已锁定，请 n 分钟后再试 | AC2.2、AC2.3 |
+| ERROR | 500 | 系统繁忙，请稍后再试 | NFR-04 |
+
+`LoginService.login(username, password)` 是指导书要求的简化入口：成功返回 Token，其余一律返回 null。
+
+## 3 时序图
+
+```mermaid
+sequenceDiagram
+    actor U as 用户
+    participant S as LoginService
+    participant A as ATTEMPTS（失败计数）
+    participant E as PasswordEncoder
+    U->>S: authenticate(账号, 密码)
+    S->>S: 校验非空和长度
+    alt 输入不合法
+        S-->>U: INVALID_INPUT，不计数
+    else 输入合法
+        S->>A: 查询锁定状态
+        alt 仍在锁定期
+            S-->>U: LOCKED，剩余时间
+        else 未锁定
+            S->>E: matches(密码, 预置哈希)
+            alt 账号和密码都正确
+                S->>A: 清零
+                S-->>U: SUCCESS，Token
+            else 任意一个不对
+                S->>A: 失败次数加 1，满 5 次则锁定
+                S-->>U: REJECTED 或 LOCKED
+            end
+        end
+    end
+```
+
+## 4 状态转换图
+
+```mermaid
+stateDiagram-v2
+    [*] --> 未登录
+    未登录 --> 未登录: 第 1～4 次输错 / 提示剩余次数
+    未登录 --> 登录成功: 账号密码正确 / 计数清零
+    未登录 --> 锁定: 第 5 次输错
+    锁定 --> 锁定: 锁定期内任何尝试
+    锁定 --> 未登录: 满 15 分钟 / 计数清零
+    登录成功 --> [*]
+```
+
+## 5 安全设计
+
+- 密码用 PBKDF2（HmacSHA256，12 万次迭代，16 字节随机盐）存成 `盐:哈希`，代码里没有明文。
+- 账号不存在和密码错误返回同样的提示，计数和锁定规则也相同，避免别人试出哪些账号存在。
+- 失败计数放在内存的 static Map 里，程序重启后清零。这是极简实现的已知限制，正式系统应存数据库或缓存。
