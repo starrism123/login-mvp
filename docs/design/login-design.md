@@ -28,7 +28,7 @@
 | SUCCESS | 200 | 登录成功 | AC1.1 |
 | REJECTED | 401 | 账号或密码错误，还可尝试 n 次 | AC1.2、AC1.4、AC2.1 |
 | INVALID_INPUT | 400 | 请输入账号 / 请输入密码 / 账号或密码过长 | AC1.3、AC1.5 |
-| LOCKED | 423 | 账号已锁定，请 n 分钟后再试 | AC2.2、AC2.3 |
+| LOCKED | 423 | 账号已锁定，请 n 分钟后再试（n 向上取整，剩 14 分 59 秒显示 15） | AC2.2、AC2.3 |
 | ERROR | 500 | 系统繁忙，请稍后再试 | NFR-04 |
 
 `LoginService.login(username, password)` 是指导书要求的简化入口：成功返回 Token，其余一律返回 null。
