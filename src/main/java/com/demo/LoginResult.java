@@ -3,7 +3,7 @@ package com.demo;
 /** 登录结果：状态、Token（只有成功时非空）和给用户看的提示。 */
 public final class LoginResult {
 
-    public enum Status { SUCCESS, REJECTED, LOCKED, INVALID_INPUT, ERROR }
+    public enum Status { SUCCESS, REJECTED, CAPTCHA_REQUIRED, LOCKED, INVALID_INPUT, ERROR }
 
     private final Status status;
     private final String token;
