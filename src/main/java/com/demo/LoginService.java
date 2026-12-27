@@ -9,6 +9,7 @@ public class LoginService {
     static final String VALID_PASS_HASH =
             "2YbFahm6b6rin3LhGQo2Yg==:5/MXmx0kewCUWERuJN4vaMHto+vOZCLz932QEpbyyWU=";
 
+    private static final System.Logger LOG = System.getLogger(LoginService.class.getName());
     private static final int MAX_USERNAME = 32;
     private static final int MAX_PASSWORD = 64;
 
@@ -41,12 +42,15 @@ public class LoginService {
         try {
             return verify(username, password);
         } catch (RuntimeException e) {
+            LOG.log(System.Logger.Level.ERROR, "登录校验异常", e);
             return LoginResult.fail(Status.ERROR, "系统繁忙，请稍后再试"); // NFR-04
         }
     }
 
     private LoginResult verify(String username, String password) {
-        if (VALID_USER.equals(username) && encoder.matches(password, VALID_PASS_HASH)) {
+        // 先算哈希再判断：账号存不存在耗时都一样，避免从响应时间猜出账号
+        boolean passwordOk = encoder.matches(password, VALID_PASS_HASH);
+        if (VALID_USER.equals(username) && passwordOk) {
             return LoginResult.success("TOKEN-" + System.currentTimeMillis()); // AC1.1
         }
         return LoginResult.fail(Status.REJECTED, "账号或密码错误"); // AC1.2、AC1.4
