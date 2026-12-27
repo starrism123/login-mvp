@@ -10,8 +10,6 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -24,7 +22,6 @@ class CaptchaTest {
 
     private static final String USER = "admin";
     private static final String PASS = "password123";
-    private static final Instant START = Instant.parse("2026-12-27T00:00:00Z");
 
     private final LoginService service = new LoginService();
 
@@ -48,6 +45,15 @@ class CaptchaTest {
     }
 
     @Test
+    @DisplayName("TC-14 不存在的账号同样要求验证码，不暴露账号是否存在（AC4.2）")
+    void tc14_unknownUserAlsoNeedsCaptcha() {
+        for (int i = 0; i < 3; i++) {
+            service.authenticate("unknown_user", "wrongpass");
+        }
+        assertEquals(Status.CAPTCHA_REQUIRED, service.authenticate("unknown_user", PASS).getStatus());
+    }
+
+    @Test
     @DisplayName("TC-15 验证码错误不计入失败次数（AC4.2）")
     void tc15_wrongCaptchaNotCounted() {
         fail(3);
@@ -61,7 +67,7 @@ class CaptchaTest {
     @Test
     @DisplayName("TC-16 验证码只能用一次（AC4.3）")
     void tc16_oneTimeUse() {
-        CaptchaService captchas = new CaptchaService(Clock.fixed(START, ZoneOffset.UTC));
+        CaptchaService captchas = new CaptchaService(new MutableClock());
         String id = captchas.create().getId();
         String answer = captchas.answerOf(id);
         assertTrue(captchas.verify(id, answer.toLowerCase()));
@@ -72,27 +78,11 @@ class CaptchaTest {
     @CsvSource({"299, true", "300, false"})
     @DisplayName("TC-16 验证码 5 分钟过期（AC4.3）")
     void tc16_expiry(long seconds, boolean expected) {
-        Instant[] now = {START};
-        Clock clock = new Clock() {
-            @Override
-            public Instant instant() {
-                return now[0];
-            }
-
-            @Override
-            public java.time.ZoneId getZone() {
-                return ZoneOffset.UTC;
-            }
-
-            @Override
-            public Clock withZone(java.time.ZoneId zone) {
-                return this;
-            }
-        };
+        MutableClock clock = new MutableClock();
         CaptchaService captchas = new CaptchaService(clock);
         String id = captchas.create().getId();
         String answer = captchas.answerOf(id);
-        now[0] = START.plus(Duration.ofSeconds(seconds));
+        clock.advance(Duration.ofSeconds(seconds));
         assertEquals(expected, captchas.verify(id, answer));
     }
 
